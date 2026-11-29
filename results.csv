@@ -1,0 +1,2 @@
+﻿run,model,task,status,step,total_steps,train_loss,validation_step,split,validation_loss,accuracy,f1,matthews_correlation,pearson,spearman,best_step,best_metric
+bert-sst2-freelb,google-bert/bert-base-uncased,sst2,completed,6315,6315,0.07944977407654126,6315,validation,0.2344977884625999,0.9311926605504587,,,,,5100,0.9357798165137615

@@ -1,0 +1,12 @@
+{
+  "step": 5100,
+  "primary_split": "validation",
+  "selection_metric": "accuracy",
+  "metrics": {
+    "validation": {
+      "loss": 0.23790220915203178,
+      "accuracy": 0.9357798165137615,
+      "examples": 872
+    }
+  }
+}

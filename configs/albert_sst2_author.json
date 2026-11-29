@@ -1,0 +1,21 @@
+{
+  "model_name_or_path": "albert/albert-xxlarge-v2",
+  "task": "sst2",
+  "hidden_dropout_prob": 0.1,
+  "attention_dropout_prob": 0.0,
+  "output_dir": "outputs/albert-sst2-freelb",
+  "max_updates": 20935,
+  "batch_size": 32,
+  "gradient_accumulation_steps": 1,
+  "learning_rate": 0.00001,
+  "weight_decay": 0.01,
+  "max_length": 512,
+  "seed": 42,
+  "freelb": {
+    "num_forwards": 2,
+    "step_size": 0.1,
+    "init_magnitude": 0.6,
+    "max_norm": null,
+    "project_initial": false
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "train_rows": 67349,
+  "validation_rows": {
+    "validation": 872
+  },
+  "metadata": {
+    "source": "nyu-mll/glue",
+    "task": "sst2",
+    "requested_revision": "main",
+    "splits": {
+      "train": {
+        "rows": 67349,
+        "fingerprint": "e0f6962d602757cb"
+      },
+      "validation": {
+        "rows": 872,
+        "fingerprint": "0e2b00033b48693f"
+      }
+    },
+    "tokenized_fingerprints": {
+      "train": "442cbf35151c2e28b3872299d71976493644a7c7737700b188bf16adf13badfb",
+      "validation": "c25bc8c07b550162be6db37dad9756a2e09139b1644f0b005cf0f9a4b64fa7e9"
+    }
+  }
+}

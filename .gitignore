@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+outputs/
+.cache/
+# The upstream clone has its own Git history and is research material.
+reference/
+results/*.zip
+!results/bert-sst2-freelb-model.zip
+results/**/best/
+results/**/*.safetensors
+results/**/*.pt
+.ipynb_checkpoints/

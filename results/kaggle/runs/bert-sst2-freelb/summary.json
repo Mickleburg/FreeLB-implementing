@@ -1,0 +1,17 @@
+{
+  "status": "completed",
+  "global_step": 6315,
+  "total_updates": 6315,
+  "best_metric": 0.9357798165137615,
+  "best_step": 5100,
+  "final_metrics": {
+    "validation": {
+      "loss": 0.2344977884625999,
+      "accuracy": 0.9311926605504587,
+      "examples": 872
+    }
+  },
+  "elapsed_seconds_this_session": 4502.801613962,
+  "device": "cuda",
+  "peak_cuda_memory_bytes": 2224181248
+}

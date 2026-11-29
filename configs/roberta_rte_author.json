@@ -1,0 +1,26 @@
+{
+  "model_name_or_path": "FacebookAI/roberta-large",
+  "task": "rte",
+  "hidden_dropout_prob": 0.1,
+  "attention_dropout_prob": 0.1,
+  "classifier_dropout": 0.0,
+  "output_dir": "outputs/roberta-rte-freelb",
+  "epochs": 10,
+  "max_updates": 2036,
+  "batch_size": 2,
+  "gradient_accumulation_steps": 8,
+  "learning_rate": 0.00001,
+  "weight_decay": 0.1,
+  "adam_epsilon": 0.000001,
+  "max_grad_norm": 0.0,
+  "warmup_ratio": 0.06,
+  "max_length": 512,
+  "seed": 123,
+  "freelb": {
+    "num_forwards": 4,
+    "step_size": 0.03,
+    "init_magnitude": 0.16,
+    "max_norm": 0.14,
+    "project_initial": false
+  }
+}
