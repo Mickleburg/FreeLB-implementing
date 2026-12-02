@@ -18,7 +18,24 @@ class FreeLBConfig:
     project_initial: bool = True
     token_power: float = 0.0  # Student_Golubchikov: 0 = baseline, 1 = token norm
 
+    token_mlp: bool = False
+    mlp_hidden_size: int = 16
+    mlp_learning_rate: float = 1e-3
+    mlp_max_grad_norm: float = 1.0
+
     def __post_init__(self) -> None:
+        if type(self.token_mlp) is not bool:
+            raise ValueError("token_mlp must be a boolean")
+        if type(self.mlp_hidden_size) is not int or self.mlp_hidden_size < 1:
+            raise ValueError("mlp_hidden_size must be a positive integer")
+        for name in ("mlp_learning_rate", "mlp_max_grad_norm"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be finite and positive")
+        if self.token_mlp and (self.num_forwards < 2 or self.step_size <= 0):
+            raise ValueError("token_mlp requires num_forwards >= 2 and step_size > 0")
+        if self.token_mlp and self.token_power != 0:
+            raise ValueError("token_mlp replaces token_power; set token_power=0")
         if type(self.num_forwards) is not int or self.num_forwards < 1:
             raise ValueError("num_forwards must be an integer >= 1 (total forward/backward passes)")
         for name in ("step_size", "init_magnitude", "max_norm"):

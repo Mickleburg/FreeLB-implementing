@@ -11,6 +11,7 @@ import torch
 from torch import Tensor, nn
 
 from .config import FreeLBConfig
+from .token_mlp import TokenMLP, learned_ascent_step
 
 
 def example_norm(tensor: Tensor) -> Tensor:
@@ -138,8 +139,11 @@ class FreeLB:
     must not mutate tensors/model/RNG. It receives (index, detached delta, raw loss).
     """
 
-    def __init__(self, config: FreeLBConfig | None = None) -> None:
+    def __init__(self, config: FreeLBConfig | None = None, controller: TokenMLP | None = None) -> None:
         self.config = config or FreeLBConfig()
+        self.controller = controller
+        if self.config.token_mlp != (controller is not None):
+            raise ValueError("Provide a controller exactly when token_mlp=True")
 
     def backward(
         self,
@@ -189,6 +193,7 @@ class FreeLB:
         losses: list[float] = []
         norms: list[float] = []
         ratio = 0.0
+        candidate = None
         with DropoutReplay(ids.device) as forward:
             for step in range(self.config.num_forwards):
                 delta.requires_grad_()
@@ -208,10 +213,28 @@ class FreeLB:
                 if on_step is not None:
                     on_step(step, delta.detach(), raw_loss)
                 (loss * (loss_weight / self.config.num_forwards)).backward()
+                if candidate is not None:
+                    if delta.grad is None:
+                        raise RuntimeError("Model loss is disconnected from input embeddings")
+                    # delta is a leaf detached from candidate. Reuse its loss gradient
+                    # as a VJP through the previous MLP ascent step only. Negative sign
+                    # makes the controller maximize the next loss. No Hessians or BERT
+                    # parameter gradients are created by this separate graph.
+                    candidate.backward(
+                        -delta.grad.detach() * self.config.num_forwards
+                        / (self.config.num_forwards - 1)
+                    )
+                    candidate = None
                 if step + 1 < self.config.num_forwards:
                     if delta.grad is None:
                         raise RuntimeError("Model loss is disconnected from input embeddings")
-                    delta = ascent_step(delta, delta.grad, mask, self.config)
+                    if self.controller is None:
+                        delta = ascent_step(delta, delta.grad, mask, self.config)
+                    else:
+                        candidate = learned_ascent_step(
+                            delta, delta.grad, mask, self.config, self.controller, step
+                        )
+                        delta = candidate.detach()
         return FreeLBResult(
             loss=sum(losses) / len(losses),
             step_losses=tuple(losses),

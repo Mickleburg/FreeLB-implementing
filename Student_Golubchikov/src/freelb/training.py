@@ -20,7 +20,8 @@ from torch.utils.data import DataLoader, Dataset
 from transformers import get_linear_schedule_with_warmup
 
 from .algorithm import FreeLB
-from .config import TrainingConfig
+from .config import FreeLBConfig, TrainingConfig
+from .token_mlp import TokenMLP
 
 
 def seed_everything(seed: int) -> None:
@@ -143,8 +144,20 @@ class FreeLBTrainer:
         self.config = config
         self.device = resolve_device(config.device)
         self.model = model.to(self.device)
+        print("TRAIN DEVICE:", self.device, flush=True)
+        print("MODEL DEVICE:", next(self.model.parameters()).device, flush=True)
+        if self.device.type == "cuda":
+            print("GPU:", torch.cuda.get_device_name(self.device), flush=True)
         self.tokenizer = tokenizer
-        self.algorithm = FreeLB(config.freelb)
+        self.controller = None
+        self.controller_optimizer = None
+        if config.freelb.token_mlp:
+            # Keep the BERT/dropout/perturbation RNG stream identical to the baseline.
+            with torch.random.fork_rng(devices=[]):
+                torch.manual_seed(config.seed)
+                self.controller = TokenMLP(config.freelb.mlp_hidden_size)
+            self.controller.to(self.device)
+        self.algorithm = FreeLB(config.freelb, self.controller)
         self.global_step = 0
         self.best_metric: float | None = None
         self.best_step: int | None = None
@@ -168,10 +181,16 @@ class FreeLBTrainer:
     def _export(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)
         self.model.save_pretrained(directory)
+        if self.controller is not None:
+            save_checkpoint(directory / "token_mlp.pt", {
+                "config": self.config.to_dict()["freelb"],
+                "state_dict": self.controller.state_dict(),
+            })
         if self.tokenizer is not None:
             self.tokenizer.save_pretrained(directory)
 
     def _checkpoint(self, directory: Path, data_signature: dict) -> None:
+        self._flush_logs(directory)
         save_checkpoint(
             directory / "last.pt",
             {
@@ -180,6 +199,11 @@ class FreeLBTrainer:
                 "model": self.model.state_dict(),
                 "optimizer": self.optimizer.state_dict(),
                 "scheduler": self.scheduler.state_dict(),
+                "token_mlp": self.controller.state_dict() if self.controller is not None else None,
+                "token_mlp_optimizer": (
+                    self.controller_optimizer.state_dict()
+                    if self.controller_optimizer is not None else None
+                ),
                 "rng": rng_state(),
                 "epoch": self.epoch,
                 "next_batch": self.next_batch,
@@ -196,13 +220,25 @@ class FreeLBTrainer:
         state = torch.load(path, map_location="cpu", weights_only=False)
         if state.get("version") != 1:
             raise ValueError("Unsupported training checkpoint version")
-        if state["config"] != self.config.to_dict():
+        saved_config = dict(state["config"])
+        # Fill new optional defaults for checkpoints from the previous experiments.
+        saved_config["freelb"] = FreeLBConfig(**saved_config.get("freelb", {}))
+        saved_config = TrainingConfig(**saved_config).to_dict()
+        current_config = self.config.to_dict()
+        saved_config.pop("output_dir", None)
+        current_config.pop("output_dir", None)
+        if saved_config != current_config:
             raise ValueError("Resume requires the same configuration, including scheduler horizon")
         if state["data_signature"] != signature:
             raise ValueError("Training/validation data differs from the saved checkpoint")
         self.model.load_state_dict(state["model"])
         self.optimizer.load_state_dict(state["optimizer"])
         self.scheduler.load_state_dict(state["scheduler"])
+        if self.controller is not None:
+            if state.get("token_mlp") is None or state.get("token_mlp_optimizer") is None:
+                raise ValueError("MLP resume requires its weights and optimizer state")
+            self.controller.load_state_dict(state["token_mlp"])
+            self.controller_optimizer.load_state_dict(state["token_mlp_optimizer"])
         for name in (
             "epoch",
             "next_batch",
@@ -247,10 +283,22 @@ class FreeLBTrainer:
         return metrics
 
     @staticmethod
+    def _flush_logs(directory: Path) -> None:
+        pending = getattr(FreeLBTrainer, "_pending_logs", {}).get(str(directory), [])
+        if pending:
+            with (directory / "metrics.jsonl").open("a", encoding="utf-8") as handle:
+                handle.write("\n".join(pending) + "\n")
+            pending.clear()
+
+    @staticmethod
     def _log(directory: Path, record: dict) -> None:
         line = json.dumps(record, ensure_ascii=False, allow_nan=False)
-        with (directory / "metrics.jsonl").open("a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+        if not hasattr(FreeLBTrainer, "_pending_logs"):
+            FreeLBTrainer._pending_logs = {}
+        pending = FreeLBTrainer._pending_logs.setdefault(str(directory), [])
+        pending.append(line)
+        if len(pending) >= 100 or record["event"] == "validation":
+            FreeLBTrainer._flush_logs(directory)
         print(line, flush=True)
 
     def fit(
@@ -312,12 +360,18 @@ class FreeLBTrainer:
             num_warmup_steps=int(total_updates * cfg.warmup_ratio),
             num_training_steps=total_updates,
         )
+        if self.controller is not None:
+            self.controller_optimizer = torch.optim.Adam(
+                self.controller.parameters(), lr=cfg.freelb.mlp_learning_rate
+            )
         if resume_from is not None:
             self._resume(resume_from, signature)
         else:
             write_json(directory / "config.json", cfg.to_dict())
         write_json(directory / "data.json", signature)
         self.model.train()
+        print(json.dumps({"event": "start", "step": self.global_step,
+                          "total_updates": total_updates}), flush=True)
         started = time.perf_counter()
         metrics = {}
         limit = min(total_updates, stop_after_updates or total_updates)
@@ -333,6 +387,8 @@ class FreeLBTrainer:
                     raise RuntimeError("DataLoader yielded fewer batches than expected")
                 window_examples = sum(batch["labels"].shape[0] for batch in window)
                 self.optimizer.zero_grad(set_to_none=True)
+                if self.controller_optimizer is not None:
+                    self.controller_optimizer.zero_grad(set_to_none=True)
                 loss, ratios, norm, step_losses = 0.0, [], 0.0, []
                 for batch in window:
                     inputs = {key: value.to(self.device) for key, value in batch.items()}
@@ -348,8 +404,16 @@ class FreeLBTrainer:
                     cfg.max_grad_norm if cfg.max_grad_norm else float("inf"),
                     error_if_nonfinite=True,
                 )
+                mlp_grad_norm = None
+                if self.controller is not None:
+                    mlp_grad_norm = float(torch.nn.utils.clip_grad_norm_(
+                        self.controller.parameters(), cfg.freelb.mlp_max_grad_norm,
+                        error_if_nonfinite=True,
+                    ))
                 learning_rate = self.optimizer.param_groups[0]["lr"]
                 self.optimizer.step()
+                if self.controller_optimizer is not None:
+                    self.controller_optimizer.step()
                 self.scheduler.step()
                 self.global_step += 1
                 self.next_batch += len(window)
@@ -363,6 +427,7 @@ class FreeLBTrainer:
                         "step_losses": step_losses,
                         "learning_rate": learning_rate,
                         "gradient_norm": float(grad_norm),
+                        "mlp_gradient_norm": mlp_grad_norm,
                         "max_delta_norm": norm,
                         "mean_delta_embedding_ratio": sum(ratios) / len(ratios),
                         "examples": window_examples,

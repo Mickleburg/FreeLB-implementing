@@ -1,0 +1,26 @@
+{
+  "model_name_or_path": "google-bert/bert-base-uncased",
+  "task": "sst2",
+  "output_dir": "outputs/token_mlp",
+  "epochs": 3,
+  "batch_size": 8,
+  "gradient_accumulation_steps": 4,
+  "learning_rate": 2e-05,
+  "max_length": 128,
+  "save_every_updates": 100,
+  "eval_every_updates": 100,
+  "device": "cuda",
+  "seed": 42,
+  "freelb": {
+    "num_forwards": 3,
+    "step_size": 0.03,
+    "init_magnitude": 0.05,
+    "max_norm": 0.2,
+    "project_initial": true,
+    "token_power": 0.0,
+    "token_mlp": true,
+    "mlp_hidden_size": 16,
+    "mlp_learning_rate": 0.001,
+    "mlp_max_grad_norm": 1.0
+  }
+}
