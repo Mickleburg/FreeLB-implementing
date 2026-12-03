@@ -1,2 +1,1 @@
 * text=auto eol=lf
-results/bert-sst2-freelb-model.zip filter=lfs diff=lfs merge=lfs -text

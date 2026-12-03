@@ -10,6 +10,4 @@
 
 Сводка записана в [results.csv](../results.csv). В `kaggle/runs/bert-sst2-freelb/` лежат [итог запуска](kaggle/runs/bert-sst2-freelb/summary.json), [метрики лучшей модели](kaggle/runs/bert-sst2-freelb/best_metrics.json), [конфигурация](kaggle/runs/bert-sst2-freelb/config.json), [окружение](kaggle/runs/bert-sst2-freelb/environment.json) и полный `metrics.jsonl`. [График обучения](kaggle/training.png) сохранён отдельно.
 
-Веса и tokenizer лучшей модели лежат в [bert-sst2-freelb-model.zip](bert-sst2-freelb-model.zip). Архив хранится в репозитории через Git LFS и распаковывается в корень проекта. После распаковки модель доступна в `results/kaggle/runs/bert-sst2-freelb/best/`. Архив проверен, модель загружается и выполняет предсказания локально.
-
 Это результат одного seed на validation. Сравнение с baseline и оценка устойчивости к adversarial-атакам в этот запуск не входили.

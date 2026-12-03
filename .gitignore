@@ -10,9 +10,8 @@ outputs/
 .cache/
 # The upstream clone has its own Git history and is research material.
 reference/
-results/*.zip
-!results/bert-sst2-freelb-model.zip
-results/**/best/
-results/**/*.safetensors
-results/**/*.pt
+Student_Shalimov/results/*.zip
+Student_Shalimov/results/**/best/
+Student_Shalimov/results/**/*.safetensors
+Student_Shalimov/results/**/*.pt
 .ipynb_checkpoints/
